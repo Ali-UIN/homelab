@@ -1,0 +1,33 @@
+# n8n workflow engine: website lead capture and the WhatsApp AI reply flow.
+# Public webhooks reach it through the Cloudflare Tunnel; the port itself
+# stays on loopback.
+#
+#   cp .env.example .env && docker compose up -d
+
+name: n8n
+
+services:
+  n8n:
+    image: n8nio/n8n:latest
+    container_name: n8n
+    restart: unless-stopped
+    environment:
+      N8N_HOST: ${N8N_HOST}
+      N8N_PROTOCOL: https
+      WEBHOOK_URL: https://${N8N_HOST}/
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY}
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      GENERIC_TIMEZONE: Asia/Jakarta
+      TZ: Asia/Jakarta
+    ports:
+      - "127.0.0.1:5678:5678"
+    volumes:
+      - n8n_data:/home/node/.n8n
+    networks: [default, wa_cs_net]
+
+networks:
+  wa_cs_net:
+    external: true   # created by services/wa-cs-stack
+
+volumes:
+  n8n_data:

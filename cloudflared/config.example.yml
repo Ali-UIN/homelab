@@ -1,0 +1,21 @@
+# /etc/cloudflared/config.yml  (owner root, mode 600)
+# One named tunnel, outbound only: the router has no open ports.
+# Rules are matched top to bottom; the last rule must be a catch-all.
+tunnel: <TUNNEL_ID>
+credentials-file: /etc/cloudflared/<TUNNEL_ID>.json
+
+ingress:
+  - hostname: n8n.example.com          # webhooks for lead capture + WhatsApp flow
+    service: http://localhost:5678
+  - hostname: ai.example.com           # OmniRoute; API key required for tunnel traffic
+    service: http://localhost:20128
+  - hostname: dashboard.example.com    # Directus for the client
+    service: http://localhost:8055
+  - hostname: ssh.example.com          # SSH via `cloudflared access ssh`
+    service: ssh://localhost:22
+  - service: http_status:404
+
+# Check before restarting:
+#   cloudflared tunnel --config /etc/cloudflared/config.yml ingress validate
+# Remove rules for services that no longer exist:
+#   sudo bash scripts/cf-prune-routes.sh <port> [<port>...]

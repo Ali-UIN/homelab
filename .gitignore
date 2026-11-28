@@ -1,0 +1,13 @@
+# secrets and local state
+.env
+*.env
+!.env.example
+*.db
+*.sqlite
+*.tar.gz
+*.tgz
+backups/
+
+# private working notes
+HANDOFF.md
+drafts/

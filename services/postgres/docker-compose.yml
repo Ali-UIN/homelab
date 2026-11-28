@@ -1,0 +1,36 @@
+# Two standalone Postgres instances: a small CRM fed by n8n, and a database
+# for a lab-operations app. Loopback only; reach them over SSH:
+#   ssh -N -L 5432:127.0.0.1:5432 <server>
+
+name: postgres
+
+services:
+  crm:
+    image: postgres:15-alpine
+    container_name: crm-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${CRM_USER}
+      POSTGRES_PASSWORD: ${CRM_PASSWORD}
+      POSTGRES_DB: ${CRM_DB}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - crm_data:/var/lib/postgresql/data
+
+  labops:
+    image: postgres:16
+    container_name: labops-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${LABOPS_USER}
+      POSTGRES_PASSWORD: ${LABOPS_PASSWORD}
+      POSTGRES_DB: ${LABOPS_DB}
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - labops_data:/var/lib/postgresql/data
+
+volumes:
+  crm_data:
+  labops_data:

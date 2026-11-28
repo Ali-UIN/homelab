@@ -1,0 +1,102 @@
+# WhatsApp customer-service stack for a small business client.
+# WAHA receives WhatsApp messages, n8n (separate compose) runs the AI reply
+# workflow, Postgres stores contacts/messages, Directus is the owner's dashboard.
+#
+# Every port is bound to 127.0.0.1. Outside access goes only through the
+# Cloudflare Tunnel running on the host.
+#
+#   cp .env.example .env   # fill in real values, never commit .env
+#   docker compose up -d
+#   docker network connect wa_cs_net n8n   # let n8n reach waha and db
+
+name: wa-cs
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: wa-cs-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${PG_USER}
+      POSTGRES_PASSWORD: ${PG_PASSWORD}
+      POSTGRES_DB: ${PG_DB}
+      TZ: Asia/Jakarta
+    ports:
+      - "127.0.0.1:5434:5432"
+    volumes:
+      - db_data:/var/lib/postgresql/data
+      - ./initdb:/docker-entrypoint-initdb.d:ro   # runs only on an empty volume
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${PG_USER} -d ${PG_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks: [wa_cs_net]
+
+  # Debounce buffer: groups a burst of messages from one contact into one AI call.
+  redis:
+    image: redis:7-alpine
+    container_name: wa-cs-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru"]
+    volumes:
+      - redis_data:/data
+    networks: [wa_cs_net]   # no host port on purpose
+
+  # NOWEB engine: no Chromium, ~300 MB RAM instead of ~1.2 GB.
+  waha:
+    image: devlikeapro/waha:latest
+    container_name: wa-cs-waha
+    restart: unless-stopped
+    environment:
+      WHATSAPP_DEFAULT_ENGINE: NOWEB
+      WHATSAPP_API_KEY: ${WAHA_API_KEY}
+      WAHA_NOWEB_STORE_ENABLED: "true"
+      WAHA_NOWEB_STORE_FULLSYNC: "false"
+      # The webhook is set per session, not here. Setting it in both places
+      # makes WAHA deliver every event twice and the bot replies twice.
+      WHATSAPP_RESTART_ALL_SESSIONS: "true"
+      TZ: Asia/Jakarta
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - waha_sessions:/app/.sessions
+    networks: [wa_cs_net]
+
+  directus:
+    image: directus/directus:latest
+    container_name: wa-cs-directus
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      KEY: ${DIRECTUS_KEY}
+      SECRET: ${DIRECTUS_SECRET}
+      DB_CLIENT: pg
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_DATABASE: ${PG_DB}
+      DB_USER: ${PG_USER}
+      DB_PASSWORD: ${PG_PASSWORD}
+      ADMIN_EMAIL: ${DIRECTUS_ADMIN_EMAIL}
+      ADMIN_PASSWORD: ${DIRECTUS_ADMIN_PASSWORD}
+      PUBLIC_URL: https://${DIRECTUS_HOST}
+      WEBSOCKETS_ENABLED: "true"
+      TELEMETRY: "false"
+      TZ: Asia/Jakarta
+    ports:
+      - "127.0.0.1:8055:8055"
+    volumes:
+      - directus_uploads:/directus/uploads
+    networks: [wa_cs_net]
+
+networks:
+  wa_cs_net:
+    name: wa_cs_net
+
+volumes:
+  db_data:
+  redis_data:
+  waha_sessions:
+  directus_uploads:
